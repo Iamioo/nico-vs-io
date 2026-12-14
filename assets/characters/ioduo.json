@@ -1,0 +1,122 @@
+{
+  "animations": [
+    {
+      "anim": "idle",
+      "name": "pose0_",
+      "offsets": [
+        0,
+        0
+      ],
+      "indices": [],
+      "fps": 14,
+      "loop": false
+    },
+    {
+      "anim": "singLEFT",
+      "name": "pose1_",
+      "offsets": [
+        0,
+        0
+      ],
+      "indices": [],
+      "fps": 14,
+      "loop": false
+    },
+    {
+      "anim": "singLEFTmiss",
+      "name": "pose1_",
+      "offsets": [
+        0,
+        0
+      ],
+      "indices": [],
+      "fps": 19,
+      "loop": false
+    },
+    {
+      "anim": "singDOWN",
+      "name": "pose2_",
+      "offsets": [
+        0,
+        0
+      ],
+      "indices": [],
+      "fps": 14,
+      "loop": false
+    },
+    {
+      "anim": "singDOWNmiss",
+      "name": "pose2_",
+      "offsets": [
+        0,
+        0
+      ],
+      "indices": [],
+      "fps": 19,
+      "loop": false
+    },
+    {
+      "anim": "singUP",
+      "name": "pose3_",
+      "offsets": [
+        0,
+        0
+      ],
+      "indices": [],
+      "fps": 14,
+      "loop": false
+    },
+    {
+      "anim": "singUPmiss",
+      "name": "pose3_",
+      "offsets": [
+        0,
+        0
+      ],
+      "indices": [],
+      "fps": 19,
+      "loop": false
+    },
+    {
+      "anim": "singRIGHT",
+      "name": "pose4_",
+      "offsets": [
+        0,
+        0
+      ],
+      "indices": [],
+      "fps": 14,
+      "loop": false
+    },
+    {
+      "anim": "singRIGHTmiss",
+      "name": "pose4_",
+      "offsets": [
+        0,
+        0
+      ],
+      "indices": [],
+      "fps": 19,
+      "loop": false
+    }
+  ],
+  "no_antialiasing": false,
+  "image": "characters/ioduo",
+  "position": [
+    0,
+    0
+  ],
+  "healthicon": "ioduo",
+  "flip_x": false,
+  "healthbar_colors": [
+    255,
+    114,
+    126
+  ],
+  "camera_position": [
+    0,
+    0
+  ],
+  "sing_duration": 3.65,
+  "scale": 1
+}
