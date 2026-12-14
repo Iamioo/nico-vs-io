@@ -10,8 +10,8 @@
     window.dispatchEvent(e);
   }
   function tap(code) { key('keydown', code); setTimeout(function () { key('keyup', code); }, 60); }
-  function state() { try { return flixel_FlxG.game._state; } catch (e) { return null; } }
-  function playing() { var s = state(); return s && typeof PlayState !== 'undefined' && s instanceof PlayState && !s.subState && !s.endingSong; }
+  function state() { try { return window.__fnf.FlxG.game._state; } catch (e) { return null; } }
+  function playing() { var s = state(); return s && s instanceof window.__fnf.PlayState && !s.subState && !s.endingSong; }
 
   var ui = document.createElement('div');
   ui.id = 'touchui';
