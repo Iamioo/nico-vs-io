@@ -1,3 +1,5 @@
 Rage-Bait:ioduo:0xFF25D366
 Call:ioblox:0xFF5865F2
 Fef:ioduo:0xFF9B59B6
+Obby:ioblox:0xFFE2E7EF
+Netherite:io18:0xFF443A3B

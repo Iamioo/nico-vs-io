@@ -34,6 +34,40 @@
 
   // ------------------------------------------------------------------ stages
   var stages = {
+
+    // Obby: Roblox hall (screenshot from Io) + Roblox characters, camera follows the singer
+    'obby': {
+      keep: true, at: [[82, 115], [718, 115]],
+      cam: { io: [322, 350], ni: [958, 350], z: 1.18, bound: [-150, -80, 1430, 800] },
+      create: function () {
+        spr('obbybg', 'dc/obby_bg', -160, -90);
+        box('obbyshade', -160, -90, 1600, 900, '000000'); S.obbyshade.set_alpha(0.08);
+      },
+      beat: function (b) {
+        if ([4, 20, 36, 68, 92, 100, 116, 148, 152, 156].indexOf(b / 4) >= 0) { flash(0.45); zoom(0.06, 0.04); }
+        var bar = Math.floor(b / 4), heavy = (bar >= 36 && bar < 92) || (bar >= 116 && bar < 156);
+        if (heavy) zoom(0.03, 0.02); else if (b % 4 === 0) zoom(0.02, 0.015);
+        if (b === 464) shake(0.01, 0.4);
+      },
+      update: function () { var z = 1.02 + 0.015 * Math.sin(pos() / 1700); scaleObj('obbybg', z, z); }
+    },
+    // Netherite: Minecraft world recorded at Io's coordinates, pixel art (4x, no smoothing), week 6 pixel arrows
+    'netherite': {
+      keep: true, at: [[0, 0], [0, 0]], pixel: true,
+      cam: { io: [434, 350], ni: [788, 345], z: 1.22, bound: [0, 0, 1280, 720] },
+      create: function () {
+        var s = new flixel_FlxSprite(0, 0);
+        s.set_frames(flixel_graphics_frames_FlxAtlasFrames.fromSparrow(img('mc/bg'), Paths.getPath('images/nvi/mc/bg.xml', 'TEXT', null)));
+        s.animation.addByPrefix('loop', 'bg', 12, true);
+        s.scale.set(4, 4); s.updateHitbox(); s.set_x(0); s.set_y(0); s.set_antialiasing(false);
+        S.mcbg = s; ps.add(s); s.animation.play('loop', true);
+      },
+      beat: function (b) {
+        if ([4, 20, 36, 68, 92, 100, 116, 148, 152, 156].indexOf(b / 4) >= 0) { flash(0.4); zoom(0.05, 0.03); }
+        var bar = Math.floor(b / 4), heavy = (bar >= 36 && bar < 92) || (bar >= 116 && bar < 156);
+        if (heavy) zoom(0.025, 0.018); else if (b % 4 === 0) zoom(0.018, 0.012);
+      }
+    },
     'rage-bait': {
       create: function () {
         st.mode = 'chat'; st.shown = 0; st.ROW = 252; st.SLOT = 387; var X0 = 478;
@@ -155,10 +189,20 @@
     }
   };
 
+  function followCam(c) {
+    var t = pos() / 1000, io = t - st.last.io < 1.1, ni = t - st.last.ni < 1.1, x = 640, y = 360, z = 1.0;
+    if (io && ni) { x = (c.io[0] + c.ni[0]) / 2; y = (c.io[1] + c.ni[1]) / 2; z = 1.06; }
+    else if (io) { x = c.io[0]; y = c.io[1]; z = c.z; }
+    else if (ni) { x = c.ni[0]; y = c.ni[1]; z = c.z; }
+    var hw = 640 / z, hh = 360 / z;
+    x = Math.max(c.bound[0] + hw, Math.min(c.bound[2] - hw, x)); y = Math.max(c.bound[1] + hh, Math.min(c.bound[3] - hh, y));
+    ps.isCameraOnForcedPos = true; ps.camFollow.set_x(x); ps.camFollow.set_y(y); ps.defaultCamZoom = z;
+  }
   // ------------------------------------------------------------------ engine hooks
   N.create = function (playState, name) {
     ps = playState; song = name; S = {};
-    st = { timer: { io: 0, ni: 0 }, pulse: { io: 0, ni: 0 }, started: false, done: false, posted: false, lastBeat: -1 };
+    st = { timer: { io: 0, ni: 0 }, pulse: { io: 0, ni: 0 }, started: false, done: false, posted: false, lastBeat: -1, last: { io: -10, ni: -10 }, start: 1e12, len: 0 };
+    if (stages[song].pixel) PlayState.curStage = 'nvipixel';      // pixel arrows / ratings / countdown
     stages[song].create();
     return true;
   };
@@ -168,9 +212,9 @@
     if (!st.posted && (event === 'onUpdate' || event === 'onStartCountdown')) {
       st.posted = true;
       if (stg.post) stg.post();
-      placeAll();
+      if (stg.at) { place(ps.dad, stg.at[0][0], stg.at[0][1]); place(ps.boyfriend, stg.at[1][0], stg.at[1][1]); } else placeAll();
       ps.gf.set_visible(false);
-      ps.dad.set_alpha(0); ps.boyfriend.set_alpha(0);
+      if (!stg.keep) { ps.dad.set_alpha(0); ps.boyfriend.set_alpha(0); }
       ps.isCameraOnForcedPos = true; ps.camFollow.set_x(640); ps.camFollow.set_y(360);
       if (ps.camFollowPos) ps.camFollowPos.setPosition(640, 360);
       flixel_FlxG.camera.focusOn(new flixel_math_FlxPoint(640, 360));
@@ -180,13 +224,14 @@
     if (event === 'onUpdate') {
       var e = args[0];
       if (stg.update) stg.update(e);
+      if (stg.cam) followCam(stg.cam);
       var t = pos();
-      if (!st.started && t >= st.start) { st.started = true; vis('shade', true); vis('reel', true); S.reel.animation.play('clip', true); }
+      if (!st.started && t >= st.start && S.reel) { st.started = true; vis('shade', true); vis('reel', true); S.reel.animation.play('clip', true); }
       if (!st.done && t >= st.start + st.len) { st.done = true; vis('shade', false); vis('reel', false); zoom(0.04, 0.025); }
     } else if (event === 'onBeatHit') {
       var b = ps.curBeat; if (b === st.lastBeat) return; st.lastBeat = b; stg.beat(b);
-    } else if (event === 'goodNoteHit') { st.timer.ni = 0.30; st.pulse.ni = 1; }
-    else if (event === 'opponentNoteHit') { st.timer.io = 0.30; st.pulse.io = 1; }
+    } else if (event === 'goodNoteHit' || event === 'noteMiss') { st.timer.ni = 0.30; st.pulse.ni = 1; st.last.ni = pos() / 1000; }
+    else if (event === 'opponentNoteHit') { st.timer.io = 0.30; st.pulse.io = 1; st.last.io = pos() / 1000; }
   };
   window.NVI = N;
 })();
@@ -30331,7 +30376,7 @@ ManifestResources.init = function(config) {
 	lime_utils_Assets.libraryPaths.h["week5"] = v;
 	var v = ManifestResources.rootPath + "manifest/week6.json";
 	lime_utils_Assets.libraryPaths.h["week6"] = v;
-	var data = "{\"name\":null,\"assets\":\"aoy4:pathy29:assets%2Fdata%2FintroText.txty4:sizei1306y4:typey4:TEXTy2:idR1y7:preloadtgoR0y28:assets%2Fdata%2Fcontrols.txtR2i324R3R4R5R7R6tgoR0y29:assets%2Fdata%2Fmain-view.xmlR2i123R3R4R5R8R6tgoR0y34:assets%2Fdata%2Fdata-goes-here.txtR2zR3R4R5R9R6tgoR0y33:assets%2Fdata%2FspecialThanks.txtR2i300R3R4R5R10R6tgoR0y45:assets%2Fimages%2Fmenudifficulties%2Feasy.pngR2i3453R3y5:IMAGER5R11R6tgoR0y47:assets%2Fimages%2Fmenudifficulties%2Fnormal.pngR2i4853R3R12R5R13R6tgoR0y45:assets%2Fimages%2Fmenudifficulties%2Fhard.pngR2i3880R3R12R5R14R6tgoR0y26:assets%2Fimages%2Fnum0.pngR2i3738R3R12R5R15R6tgoR0y30:assets%2Fimages%2Falphabet.xmlR2i52093R3R4R5R16R6tgoR0y31:assets%2Fimages%2Ftitlelogo.pngR2i159766R3R12R5R17R6tgoR0y26:assets%2Fimages%2Fnum2.pngR2i3990R3R12R5R18R6tgoR0y34:assets%2Fimages%2FgfDanceTitle.pngR2i1221436R3R12R5R19R6tgoR0y37:assets%2Fimages%2FcheckboxThingie.xmlR2i1396R3R4R5R20R6tgoR0y37:assets%2Fimages%2Ficons%2Ficon-bf.pngR2i19936R3R12R5R21R6tgoR0y37:assets%2Fimages%2Ficons%2Ficon-gf.pngR2i11992R3R12R5R22R6tgoR0y42:assets%2Fimages%2Ficons%2Ficon-parents.pngR2i19196R3R12R5R23R6tgoR0y41:assets%2Fimages%2Ficons%2Ficon-senpai.pngR2i1377R3R12R5R24R6tgoR0y41:assets%2Fimages%2Ficons%2Ficon-bf-old.pngR2i10263R3R12R5R25R6tgoR0y41:assets%2Fimages%2Ficons%2Ficon-spirit.pngR2i1278R3R12R5R26R6tgoR0y39:assets%2Fimages%2Ficons%2Ficon-pico.pngR2i21559R3R12R5R27R6tgoR0y42:assets%2Fimages%2Ficons%2Ficon-monster.pngR2i23064R3R12R5R28R6tgoR0y42:assets%2Fimages%2Ficons%2Ficon-tankman.pngR2i7072R3R12R5R29R6tgoR0y43:assets%2Fimages%2Ficons%2Ficon-bf-pixel.pngR2i1221R3R12R5R30R6tgoR0y38:assets%2Fimages%2Ficons%2Ficon-dad.pngR2i14488R3R12R5R31R6tgoR0y38:assets%2Fimages%2Ficons%2Ficon-mom.pngR2i15612R3R12R5R32R6tgoR0y39:assets%2Fimages%2Ficons%2Ficon-face.pngR2i7096R3R12R5R33R6tgoR0y41:assets%2Fimages%2Ficons%2Ficon-spooky.pngR2i10457R3R12R5R34R6tgoR0y26:assets%2Fimages%2Fnum8.pngR2i3914R3R12R5R35R6tgoR0y32:assets%2Fimages%2FmenuBGBlue.pngR2i614586R3R12R5R36R6tgoR0y28:assets%2Fimages%2Ffunkay.pngR2i135548R3R12R5R37R6tgoR0y32:assets%2Fimages%2FtitleEnter.pngR2i1449202R3R12R5R38R6tgoR0y39:assets%2Fimages%2Fstorymenu%2Fweek4.pngR2i6262R3R12R5R39R6tgoR0y39:assets%2Fimages%2Fstorymenu%2Fweek2.pngR2i6517R3R12R5R40R6tgoR0y39:assets%2Fimages%2Fstorymenu%2Fweek1.pngR2i6261R3R12R5R41R6tgoR0y39:assets%2Fimages%2Fstorymenu%2Fweek5.pngR2i6440R3R12R5R42R6tgoR0y39:assets%2Fimages%2Fstorymenu%2Fweek6.pngR2i8979R3R12R5R43R6tgoR0y39:assets%2Fimages%2Fstorymenu%2Fweek3.pngR2i7148R3R12R5R44R6tgoR0y31:assets%2Fimages%2FmenuDesat.pngR2i357911R3R12R5R45R6tgoR0y26:assets%2Fimages%2Fnum3.pngR2i4022R3R12R5R46R6tgoR0y35:assets%2Fimages%2FmenuBGMagenta.pngR2i553468R3R12R5R47R6tgoR0y45:assets%2Fimages%2Fcampaign_menu_UI_assets.xmlR2i597R3R4R5R48R6tgoR0y26:assets%2Fimages%2Fnum5.pngR2i4113R3R12R5R49R6tgoR0y34:assets%2Fimages%2FgfDanceTitle.xmlR2i4259R3R4R5R50R6tgoR0y26:assets%2Fimages%2Fnum7.pngR2i3692R3R12R5R51R6tgoR0y32:assets%2Fimages%2FlogoBumpin.xmlR2i2177R3R4R5R52R6tgoR0y37:assets%2Fimages%2FcheckboxThingie.pngR2i13461R3R12R5R53R6tgoR0y32:assets%2Fimages%2FlogoBumpin.pngR2i592724R3R12R5R54R6tgoR0y26:assets%2Fimages%2Fnum9.pngR2i3687R3R12R5R55R6tgoR0y45:assets%2Fimages%2Fcampaign_menu_UI_assets.pngR2i7511R3R12R5R56R6tgoR0y26:assets%2Fimages%2Fnum6.pngR2i4181R3R12R5R57R6tgoR0y30:assets%2Fimages%2Falphabet.pngR2i187033R3R12R5R58R6tgoR0y26:assets%2Fimages%2Fnum1.pngR2i3390R3R12R5R59R6tgoR0y33:assets%2Fimages%2FNOTE_assets.pngR2i129989R3R12R5R60R6tgoR0y33:assets%2Fimages%2FNOTE_assets.xmlR2i8175R3R4R5R61R6tgoR0y48:assets%2Fimages%2Fmainmenu%2Fmenu_story_mode.xmlR2i1444R3R4R5R62R6tgoR0y45:assets%2Fimages%2Fmainmenu%2Fmenu_credits.xmlR2i1385R3R4R5R63R6tgoR0y44:assets%2Fimages%2Fmainmenu%2Fmenu_awards.pngR2i67591R3R12R5R64R6tgoR0y46:assets%2Fimages%2Fmainmenu%2Fmenu_freeplay.pngR2i71504R3R12R5R65R6tgoR0y45:assets%2Fimages%2Fmainmenu%2Fmenu_options.pngR2i66084R3R12R5R66R6tgoR0y45:assets%2Fimages%2Fmainmenu%2Fmenu_options.xmlR2i1332R3R4R5R67R6tgoR0y45:assets%2Fimages%2Fmainmenu%2Fmenu_credits.pngR2i69937R3R12R5R68R6tgoR0y44:assets%2Fimages%2Fmainmenu%2Fmenu_donate.pngR2i58703R3R12R5R69R6tgoR0y44:assets%2Fimages%2Fmainmenu%2Fmenu_donate.xmlR2i1375R3R4R5R70R6tgoR0y44:assets%2Fimages%2Fmainmenu%2Fmenu_awards.xmlR2i1380R3R4R5R71R6tgoR0y48:assets%2Fimages%2Fmainmenu%2Fmenu_story_mode.pngR2i119619R3R12R5R72R6tgoR0y46:assets%2Fimages%2Fmainmenu%2Fmenu_freeplay.xmlR2i1399R3R4R5R73R6tgoR0y39:assets%2Fimages%2Flockedachievement.pngR2i13055R3R12R5R74R6tgoR0y26:assets%2Fimages%2Fnum4.pngR2i3989R3R12R5R75R6tgoR0y26:assets%2Fimages%2Flogo.pngR2i86924R3R12R5R76R6tgoR0y28:assets%2Fimages%2FmenuBG.pngR2i620342R3R12R5R77R6tgoR0y32:assets%2Fimages%2FtitleEnter.xmlR2i4875R3R4R5R78R6tgoR0y33:assets%2Fimages%2FMenu_Tracks.pngR2i3487R3R12R5R79R6tgoR0y49:assets%2Fimages%2Fmenubackgrounds%2Fmenu_limo.pngR2i15191R3R12R5R80R6tgoR0y54:assets%2Fimages%2Fmenubackgrounds%2Fmenu_christmas.pngR2i38977R3R12R5R81R6tgoR0y51:assets%2Fimages%2Fmenubackgrounds%2Fmenu_school.pngR2i6974R3R12R5R82R6tgoR0y50:assets%2Fimages%2Fmenubackgrounds%2Fmenu_stage.pngR2i54688R3R12R5R83R6tgoR0y54:assets%2Fimages%2Fmenubackgrounds%2Fmenu_halloween.pngR2i19784R3R12R5R84R6tgoR0y51:assets%2Fimages%2Fmenubackgrounds%2Fmenu_philly.pngR2i46318R3R12R5R85R6tgoR0y38:assets%2Fimages%2Fcredits%2Fkeoiki.pngR2i4291R3R12R5R86R6tgoR0y43:assets%2Fimages%2Fcredits%2Fshadowmario.pngR2i8061R3R12R5R87R6tgoR0y40:assets%2Fimages%2Fcredits%2Fevilsk8r.pngR2i7602R3R12R5R88R6tgoR0y45:assets%2Fimages%2Fcredits%2Fninjamuffin99.pngR2i4336R3R12R5R89R6tgoR0y43:assets%2Fimages%2Fcredits%2Fkawaisprite.pngR2i3871R3R12R5R90R6tgoR0y45:assets%2Fimages%2Fcredits%2Fphantomarcade.pngR2i7875R3R12R5R91R6tgoR0y39:assets%2Fimages%2Fcredits%2Fdiscord.pngR2i3505R3R12R5R92R6tgoR0y42:assets%2Fimages%2Fcredits%2Friveroaken.pngR2i6881R3R12R5R93R6tgoR0y37:assets%2Fimages%2Fachievementgrid.pngR2i263971R3R12R5R94R6tgoR0y46:assets%2Fimages%2Fmenucharacters%2FMenu_BF.pngR2i208834R3R12R5R95R6tgoR0y47:assets%2Fimages%2Fmenucharacters%2FMenu_Mom.pngR2i156895R3R12R5R96R6tgoR0y51:assets%2Fimages%2Fmenucharacters%2FMenu_Parents.xmlR2i2188R3R4R5R97R6tgoR0y47:assets%2Fimages%2Fmenucharacters%2FMenu_Mom.xmlR2i2113R3R4R5R98R6tgoR0y46:assets%2Fimages%2Fmenucharacters%2FMenu_GF.pngR2i330213R3R12R5R99R6tgoR0y47:assets%2Fimages%2Fmenucharacters%2FMenu_Dad.pngR2i116690R3R12R5R100R6tgoR0y50:assets%2Fimages%2Fmenucharacters%2FMenu_Senpai.xmlR2i1348R3R4R5R101R6tgoR0y48:assets%2Fimages%2Fmenucharacters%2FMenu_Pico.pngR2i113929R3R12R5R102R6tgoR0y55:assets%2Fimages%2Fmenucharacters%2FMenu_Spooky_Kids.xmlR2i2543R3R4R5R103R6tgoR0y48:assets%2Fimages%2Fmenucharacters%2FMenu_Pico.xmlR2i2142R3R4R5R104R6tgoR0y55:assets%2Fimages%2Fmenucharacters%2FMenu_Spooky_Kids.pngR2i81655R3R12R5R105R6tgoR0y50:assets%2Fimages%2Fmenucharacters%2FMenu_Senpai.pngR2i66773R3R12R5R106R6tgoR0y47:assets%2Fimages%2Fmenucharacters%2FMenu_Dad.xmlR2i2115R3R4R5R107R6tgoR0y46:assets%2Fimages%2Fmenucharacters%2FMenu_GF.xmlR2i3802R3R4R5R108R6tgoR0y51:assets%2Fimages%2Fmenucharacters%2FMenu_Parents.pngR2i351693R3R12R5R109R6tgoR0y46:assets%2Fimages%2Fmenucharacters%2FMenu_BF.xmlR2i5582R3R4R5R110R6tgoR0y44:assets%2Fimages%2Fcharacters%2FBOYFRIEND.pngR2i5042658R3R12R5R111R6tgoR0y44:assets%2Fimages%2Fcharacters%2FBOYFRIEND.xmlR2i67577R3R4R5R112R6tgoR2i91950R3y5:MUSICR5y33:assets%2Fsounds%2FconfirmMenu.mp3y9:pathGroupaR114hR6tgoR2i17762R3R113R5y32:assets%2Fsounds%2FscrollMenu.mp3R115aR116hR6tgoR2i17762R3R113R5y32:assets%2Fsounds%2FcancelMenu.mp3R115aR117hR6tgoR2i2309657R3R113R5y31:assets%2Fmusic%2FfreakyMenu.mp3R115aR118hR6tgoR0y33:assets%2Fcharacters%2Fspirit.jsonR2i986R3R4R5R119R6tgoR0y35:assets%2Fcharacters%2Fgf-pixel.jsonR2i937R3R4R5R120R6tgoR0y33:assets%2Fcharacters%2Fspooky.jsonR2i1384R3R4R5R121R6tgoR0y39:assets%2Fcharacters%2Fbf-christmas.jsonR2i1747R3R4R5R122R6tgoR0y33:assets%2Fcharacters%2Fsenpai.jsonR2i1003R3R4R5R123R6tgoR0y44:assets%2Fcharacters%2Fbf-pixel-opponent.jsonR2i1567R3R4R5R124R6tgoR0y39:assets%2Fcharacters%2Fsenpai-angry.jsonR2i1033R3R4R5R125R6tgoR0y39:assets%2Fcharacters%2Fgf-christmas.jsonR2i2137R3R4R5R126R6tgoR0y29:assets%2Fcharacters%2Fbf.jsonR2i2461R3R4R5R127R6tgoR0y31:assets%2Fcharacters%2Fpico.jsonR2i1636R3R4R5R128R6tgoR0y38:assets%2Fcharacters%2Fpico-player.jsonR2i1635R3R4R5R129R6tgoR0y40:assets%2Fcharacters%2Fbf-pixel-dead.jsonR2i721R3R4R5R130R6tgoR0y33:assets%2Fcharacters%2Fbf-car.jsonR2i2527R3R4R5R131R6tgoR0y34:assets%2Fcharacters%2Fmom-car.jsonR2i1892R3R4R5R132R6tgoR0y30:assets%2Fcharacters%2Fdad.jsonR2i1762R3R4R5R133R6tgoR0y44:assets%2Fcharacters%2Fmonster-christmas.jsonR2i1905R3R4R5R134R6tgoR0y29:assets%2Fcharacters%2Fgf.jsonR2i2326R3R4R5R135R6tgoR0y30:assets%2Fcharacters%2Fmom.jsonR2i988R3R4R5R136R6tgoR0y44:assets%2Fcharacters%2Fparents-christmas.jsonR2i3427R3R4R5R137R6tgoR0y33:assets%2Fcharacters%2Fgf-car.jsonR2i993R3R4R5R138R6tgoR0y34:assets%2Fcharacters%2Fmonster.jsonR2i1904R3R4R5R139R6tgoR0y35:assets%2Fcharacters%2Fbf-pixel.jsonR2i1563R3R4R5R140R6tgoR0y21:do%20NOT%20readme.txtR2i4326R3R4R5R141R6tgoR2i14656R3y4:FONTy9:classNamey31:__ASSET__assets_fonts_pixel_otfR5y26:assets%2Ffonts%2Fpixel.otfR6tgoR2i75864R3R142R143y29:__ASSET__assets_fonts_vcr_ttfR5y24:assets%2Ffonts%2Fvcr.ttfR6tgoR0y34:assets%2Ffonts%2Ffonts-go-here.txtR2zR3R4R5R148R6tgoR2i2114R3R113R5y26:flixel%2Fsounds%2Fbeep.mp3R115aR149y26:flixel%2Fsounds%2Fbeep.ogghR6tgoR2i39706R3R113R5y28:flixel%2Fsounds%2Fflixel.mp3R115aR151y28:flixel%2Fsounds%2Fflixel.ogghR6tgoR2i33629R3y5:SOUNDR5R152R115aR151R152hgoR2i5794R3R153R5R150R115aR149R150hgoR2i15744R3R142R143y35:__ASSET__flixel_fonts_nokiafc22_ttfR5y30:flixel%2Ffonts%2Fnokiafc22.ttfR6tgoR2i29724R3R142R143y36:__ASSET__flixel_fonts_monsterrat_ttfR5y31:flixel%2Ffonts%2Fmonsterrat.ttfR6tgoR0y33:flixel%2Fimages%2Fui%2Fbutton.pngR2i519R3R12R5R158R6tgoR0y36:flixel%2Fimages%2Flogo%2Fdefault.pngR2i3280R3R12R5R159R6tgoR0y46:flixel%2Fflixel-ui%2Fimg%2Fbutton_arrow_up.pngR2i493R3R12R5R160R6tgoR0y43:flixel%2Fflixel-ui%2Fimg%2Fchrome_light.pngR2i214R3R12R5R161R6tgoR0y43:flixel%2Fflixel-ui%2Fimg%2Ffinger_small.pngR2i294R3R12R5R162R6tgoR0y40:flixel%2Fflixel-ui%2Fimg%2Fplus_mark.pngR2i147R3R12R5R163R6tgoR0y49:flixel%2Fflixel-ui%2Fimg%2Fbutton_arrow_right.pngR2i511R3R12R5R164R6tgoR0y43:flixel%2Fflixel-ui%2Fimg%2Fchrome_inset.pngR2i192R3R12R5R165R6tgoR0y41:flixel%2Fflixel-ui%2Fimg%2Ffinger_big.pngR2i1724R3R12R5R166R6tgoR0y40:flixel%2Fflixel-ui%2Fimg%2Fcheck_box.pngR2i922R3R12R5R167R6tgoR0y41:flixel%2Fflixel-ui%2Fimg%2Fminus_mark.pngR2i136R3R12R5R168R6tgoR0y39:flixel%2Fflixel-ui%2Fimg%2Ftab_back.pngR2i210R3R12R5R169R6tgoR0y41:flixel%2Fflixel-ui%2Fimg%2Fcheck_mark.pngR2i946R3R12R5R170R6tgoR0y38:flixel%2Fflixel-ui%2Fimg%2Fhilight.pngR2i129R3R12R5R171R6tgoR0y37:flixel%2Fflixel-ui%2Fimg%2Fbutton.pngR2i433R3R12R5R172R6tgoR0y44:flixel%2Fflixel-ui%2Fimg%2Ftooltip_arrow.pngR2i18509R3R12R5R173R6tgoR0y44:flixel%2Fflixel-ui%2Fimg%2Fbutton_toggle.pngR2i534R3R12R5R174R6tgoR0y44:flixel%2Fflixel-ui%2Fimg%2Fdropdown_mark.pngR2i156R3R12R5R175R6tgoR0y42:flixel%2Fflixel-ui%2Fimg%2Fchrome_flat.pngR2i212R3R12R5R176R6tgoR0y37:flixel%2Fflixel-ui%2Fimg%2Fswatch.pngR2i185R3R12R5R177R6tgoR0y48:flixel%2Fflixel-ui%2Fimg%2Fbutton_arrow_down.pngR2i446R3R12R5R178R6tgoR0y34:flixel%2Fflixel-ui%2Fimg%2Fbox.pngR2i912R3R12R5R179R6tgoR0y40:flixel%2Fflixel-ui%2Fimg%2Fradio_dot.pngR2i153R3R12R5R180R6tgoR0y48:flixel%2Fflixel-ui%2Fimg%2Fbutton_arrow_left.pngR2i459R3R12R5R181R6tgoR0y34:flixel%2Fflixel-ui%2Fimg%2Ftab.pngR2i201R3R12R5R182R6tgoR0y42:flixel%2Fflixel-ui%2Fimg%2Fbutton_thin.pngR2i247R3R12R5R183R6tgoR0y36:flixel%2Fflixel-ui%2Fimg%2Fradio.pngR2i191R3R12R5R184R6tgoR0y37:flixel%2Fflixel-ui%2Fimg%2Fchrome.pngR2i253R3R12R5R185R6tgoR0y36:flixel%2Fflixel-ui%2Fimg%2Finvis.pngR2i128R3R12R5R186R6tgoR0y39:flixel%2Fflixel-ui%2Fxml%2Fdefaults.xmlR2i1263R3R4R5R187R6tgoR0y44:flixel%2Fflixel-ui%2Fxml%2Fdefault_popup.xmlR2i1848R3R4R5R188R6tgoR0y53:flixel%2Fflixel-ui%2Fxml%2Fdefault_loading_screen.xmlR2i1953R3R4R5R189R6tgoR0y42:assets%2Fdata%2Frage-bait%2Frage-bait.jsonR2i14632R3R4R5R190R6tgoR0y47:assets%2Fdata%2Frage-bait%2Frage-bait-easy.jsonR2i14632R3R4R5R191R6tgoR0y47:assets%2Fdata%2Frage-bait%2Frage-bait-hard.jsonR2i14632R3R4R5R192R6tgoR0y32:assets%2Fdata%2Fcall%2Fcall.jsonR2i16416R3R4R5R193R6tgoR0y37:assets%2Fdata%2Fcall%2Fcall-easy.jsonR2i16416R3R4R5R194R6tgoR0y37:assets%2Fdata%2Fcall%2Fcall-hard.jsonR2i16416R3R4R5R195R6tgoR0y30:assets%2Fdata%2Ffef%2Ffef.jsonR2i20131R3R4R5R196R6tgoR0y35:assets%2Fdata%2Ffef%2Ffef-easy.jsonR2i20131R3R4R5R197R6tgoR0y35:assets%2Fdata%2Ffef%2Ffef-hard.jsonR2i20131R3R4R5R198R6tgoR0y36:assets%2Fdata%2FfreeplaySonglist.txtR2i72R3R4R5R199R6tgoR0y34:assets%2Fdata%2FfreeplayColors.txtR2i34R3R4R5R200R6tgoR0y32:assets%2Fcharacters%2Fioduo.jsonR2i1957R3R4R5R201R6tgoR0y40:assets%2Fimages%2Ficons%2Ficon-ioduo.pngR2i54386R3R12R5R202R6tgoR0y34:assets%2Fcharacters%2Fnicoduo.jsonR2i1959R3R4R5R203R6tgoR0y42:assets%2Fimages%2Ficons%2Ficon-nicoduo.pngR2i57693R3R12R5R204R6tgoR0y33:assets%2Fcharacters%2Fioblox.jsonR2i1958R3R4R5R205R6tgoR0y41:assets%2Fimages%2Ficons%2Ficon-ioblox.pngR2i70813R3R12R5R206R6tgoR0y35:assets%2Fcharacters%2Fnicoblox.jsonR2i1961R3R4R5R207R6tgoR0y43:assets%2Fimages%2Ficons%2Ficon-nicoblox.pngR2i54307R3R12R5R208R6tgoR0y33:assets%2Fdata%2FcharacterList.txtR2i246R3R4R5R209R6tgoR0y39:assets%2Fimages%2Fstorymenu%2Fweek0.pngR2i8248R3R12R5R210R6tgoR0y45:assets%2Fimages%2Fmenucharacters%2Fnvi-io.pngR2i111033R3R12R5R211R6tgoR0y45:assets%2Fimages%2Fmenucharacters%2Fnvi-ni.pngR2i120612R3R12R5R212R6tgh\",\"rootPath\":null,\"version\":2,\"libraryArgs\":[],\"libraryType\":null}";
+	var data = "{\"name\":null,\"assets\":\"aoy4:pathy29:assets%2Fdata%2FintroText.txty4:sizei1306y4:typey4:TEXTy2:idR1y7:preloadtgoR0y28:assets%2Fdata%2Fcontrols.txtR2i324R3R4R5R7R6tgoR0y29:assets%2Fdata%2Fmain-view.xmlR2i123R3R4R5R8R6tgoR0y34:assets%2Fdata%2Fdata-goes-here.txtR2zR3R4R5R9R6tgoR0y33:assets%2Fdata%2FspecialThanks.txtR2i300R3R4R5R10R6tgoR0y45:assets%2Fimages%2Fmenudifficulties%2Feasy.pngR2i3453R3y5:IMAGER5R11R6tgoR0y47:assets%2Fimages%2Fmenudifficulties%2Fnormal.pngR2i4853R3R12R5R13R6tgoR0y45:assets%2Fimages%2Fmenudifficulties%2Fhard.pngR2i3880R3R12R5R14R6tgoR0y26:assets%2Fimages%2Fnum0.pngR2i3738R3R12R5R15R6tgoR0y30:assets%2Fimages%2Falphabet.xmlR2i52093R3R4R5R16R6tgoR0y31:assets%2Fimages%2Ftitlelogo.pngR2i159766R3R12R5R17R6tgoR0y26:assets%2Fimages%2Fnum2.pngR2i3990R3R12R5R18R6tgoR0y34:assets%2Fimages%2FgfDanceTitle.pngR2i1221436R3R12R5R19R6tgoR0y37:assets%2Fimages%2FcheckboxThingie.xmlR2i1396R3R4R5R20R6tgoR0y37:assets%2Fimages%2Ficons%2Ficon-bf.pngR2i19936R3R12R5R21R6tgoR0y37:assets%2Fimages%2Ficons%2Ficon-gf.pngR2i11992R3R12R5R22R6tgoR0y42:assets%2Fimages%2Ficons%2Ficon-parents.pngR2i19196R3R12R5R23R6tgoR0y41:assets%2Fimages%2Ficons%2Ficon-senpai.pngR2i1377R3R12R5R24R6tgoR0y41:assets%2Fimages%2Ficons%2Ficon-bf-old.pngR2i10263R3R12R5R25R6tgoR0y41:assets%2Fimages%2Ficons%2Ficon-spirit.pngR2i1278R3R12R5R26R6tgoR0y39:assets%2Fimages%2Ficons%2Ficon-pico.pngR2i21559R3R12R5R27R6tgoR0y42:assets%2Fimages%2Ficons%2Ficon-monster.pngR2i23064R3R12R5R28R6tgoR0y42:assets%2Fimages%2Ficons%2Ficon-tankman.pngR2i7072R3R12R5R29R6tgoR0y43:assets%2Fimages%2Ficons%2Ficon-bf-pixel.pngR2i1221R3R12R5R30R6tgoR0y38:assets%2Fimages%2Ficons%2Ficon-dad.pngR2i14488R3R12R5R31R6tgoR0y38:assets%2Fimages%2Ficons%2Ficon-mom.pngR2i15612R3R12R5R32R6tgoR0y39:assets%2Fimages%2Ficons%2Ficon-face.pngR2i7096R3R12R5R33R6tgoR0y41:assets%2Fimages%2Ficons%2Ficon-spooky.pngR2i10457R3R12R5R34R6tgoR0y26:assets%2Fimages%2Fnum8.pngR2i3914R3R12R5R35R6tgoR0y32:assets%2Fimages%2FmenuBGBlue.pngR2i614586R3R12R5R36R6tgoR0y28:assets%2Fimages%2Ffunkay.pngR2i135548R3R12R5R37R6tgoR0y32:assets%2Fimages%2FtitleEnter.pngR2i1449202R3R12R5R38R6tgoR0y39:assets%2Fimages%2Fstorymenu%2Fweek4.pngR2i6262R3R12R5R39R6tgoR0y39:assets%2Fimages%2Fstorymenu%2Fweek2.pngR2i6517R3R12R5R40R6tgoR0y39:assets%2Fimages%2Fstorymenu%2Fweek1.pngR2i6261R3R12R5R41R6tgoR0y39:assets%2Fimages%2Fstorymenu%2Fweek5.pngR2i6440R3R12R5R42R6tgoR0y39:assets%2Fimages%2Fstorymenu%2Fweek6.pngR2i8979R3R12R5R43R6tgoR0y39:assets%2Fimages%2Fstorymenu%2Fweek3.pngR2i7148R3R12R5R44R6tgoR0y31:assets%2Fimages%2FmenuDesat.pngR2i357911R3R12R5R45R6tgoR0y26:assets%2Fimages%2Fnum3.pngR2i4022R3R12R5R46R6tgoR0y35:assets%2Fimages%2FmenuBGMagenta.pngR2i553468R3R12R5R47R6tgoR0y45:assets%2Fimages%2Fcampaign_menu_UI_assets.xmlR2i597R3R4R5R48R6tgoR0y26:assets%2Fimages%2Fnum5.pngR2i4113R3R12R5R49R6tgoR0y34:assets%2Fimages%2FgfDanceTitle.xmlR2i4259R3R4R5R50R6tgoR0y26:assets%2Fimages%2Fnum7.pngR2i3692R3R12R5R51R6tgoR0y32:assets%2Fimages%2FlogoBumpin.xmlR2i2177R3R4R5R52R6tgoR0y37:assets%2Fimages%2FcheckboxThingie.pngR2i13461R3R12R5R53R6tgoR0y32:assets%2Fimages%2FlogoBumpin.pngR2i592724R3R12R5R54R6tgoR0y26:assets%2Fimages%2Fnum9.pngR2i3687R3R12R5R55R6tgoR0y45:assets%2Fimages%2Fcampaign_menu_UI_assets.pngR2i7511R3R12R5R56R6tgoR0y26:assets%2Fimages%2Fnum6.pngR2i4181R3R12R5R57R6tgoR0y30:assets%2Fimages%2Falphabet.pngR2i187033R3R12R5R58R6tgoR0y26:assets%2Fimages%2Fnum1.pngR2i3390R3R12R5R59R6tgoR0y33:assets%2Fimages%2FNOTE_assets.pngR2i129989R3R12R5R60R6tgoR0y33:assets%2Fimages%2FNOTE_assets.xmlR2i8175R3R4R5R61R6tgoR0y48:assets%2Fimages%2Fmainmenu%2Fmenu_story_mode.xmlR2i1444R3R4R5R62R6tgoR0y45:assets%2Fimages%2Fmainmenu%2Fmenu_credits.xmlR2i1385R3R4R5R63R6tgoR0y44:assets%2Fimages%2Fmainmenu%2Fmenu_awards.pngR2i67591R3R12R5R64R6tgoR0y46:assets%2Fimages%2Fmainmenu%2Fmenu_freeplay.pngR2i71504R3R12R5R65R6tgoR0y45:assets%2Fimages%2Fmainmenu%2Fmenu_options.pngR2i66084R3R12R5R66R6tgoR0y45:assets%2Fimages%2Fmainmenu%2Fmenu_options.xmlR2i1332R3R4R5R67R6tgoR0y45:assets%2Fimages%2Fmainmenu%2Fmenu_credits.pngR2i69937R3R12R5R68R6tgoR0y44:assets%2Fimages%2Fmainmenu%2Fmenu_donate.pngR2i58703R3R12R5R69R6tgoR0y44:assets%2Fimages%2Fmainmenu%2Fmenu_donate.xmlR2i1375R3R4R5R70R6tgoR0y44:assets%2Fimages%2Fmainmenu%2Fmenu_awards.xmlR2i1380R3R4R5R71R6tgoR0y48:assets%2Fimages%2Fmainmenu%2Fmenu_story_mode.pngR2i119619R3R12R5R72R6tgoR0y46:assets%2Fimages%2Fmainmenu%2Fmenu_freeplay.xmlR2i1399R3R4R5R73R6tgoR0y39:assets%2Fimages%2Flockedachievement.pngR2i13055R3R12R5R74R6tgoR0y26:assets%2Fimages%2Fnum4.pngR2i3989R3R12R5R75R6tgoR0y26:assets%2Fimages%2Flogo.pngR2i86924R3R12R5R76R6tgoR0y28:assets%2Fimages%2FmenuBG.pngR2i620342R3R12R5R77R6tgoR0y32:assets%2Fimages%2FtitleEnter.xmlR2i4875R3R4R5R78R6tgoR0y33:assets%2Fimages%2FMenu_Tracks.pngR2i3487R3R12R5R79R6tgoR0y49:assets%2Fimages%2Fmenubackgrounds%2Fmenu_limo.pngR2i15191R3R12R5R80R6tgoR0y54:assets%2Fimages%2Fmenubackgrounds%2Fmenu_christmas.pngR2i38977R3R12R5R81R6tgoR0y51:assets%2Fimages%2Fmenubackgrounds%2Fmenu_school.pngR2i6974R3R12R5R82R6tgoR0y50:assets%2Fimages%2Fmenubackgrounds%2Fmenu_stage.pngR2i54688R3R12R5R83R6tgoR0y54:assets%2Fimages%2Fmenubackgrounds%2Fmenu_halloween.pngR2i19784R3R12R5R84R6tgoR0y51:assets%2Fimages%2Fmenubackgrounds%2Fmenu_philly.pngR2i46318R3R12R5R85R6tgoR0y38:assets%2Fimages%2Fcredits%2Fkeoiki.pngR2i4291R3R12R5R86R6tgoR0y43:assets%2Fimages%2Fcredits%2Fshadowmario.pngR2i8061R3R12R5R87R6tgoR0y40:assets%2Fimages%2Fcredits%2Fevilsk8r.pngR2i7602R3R12R5R88R6tgoR0y45:assets%2Fimages%2Fcredits%2Fninjamuffin99.pngR2i4336R3R12R5R89R6tgoR0y43:assets%2Fimages%2Fcredits%2Fkawaisprite.pngR2i3871R3R12R5R90R6tgoR0y45:assets%2Fimages%2Fcredits%2Fphantomarcade.pngR2i7875R3R12R5R91R6tgoR0y39:assets%2Fimages%2Fcredits%2Fdiscord.pngR2i3505R3R12R5R92R6tgoR0y42:assets%2Fimages%2Fcredits%2Friveroaken.pngR2i6881R3R12R5R93R6tgoR0y37:assets%2Fimages%2Fachievementgrid.pngR2i263971R3R12R5R94R6tgoR0y46:assets%2Fimages%2Fmenucharacters%2FMenu_BF.pngR2i208834R3R12R5R95R6tgoR0y47:assets%2Fimages%2Fmenucharacters%2FMenu_Mom.pngR2i156895R3R12R5R96R6tgoR0y51:assets%2Fimages%2Fmenucharacters%2FMenu_Parents.xmlR2i2188R3R4R5R97R6tgoR0y47:assets%2Fimages%2Fmenucharacters%2FMenu_Mom.xmlR2i2113R3R4R5R98R6tgoR0y46:assets%2Fimages%2Fmenucharacters%2FMenu_GF.pngR2i330213R3R12R5R99R6tgoR0y47:assets%2Fimages%2Fmenucharacters%2FMenu_Dad.pngR2i116690R3R12R5R100R6tgoR0y50:assets%2Fimages%2Fmenucharacters%2FMenu_Senpai.xmlR2i1348R3R4R5R101R6tgoR0y48:assets%2Fimages%2Fmenucharacters%2FMenu_Pico.pngR2i113929R3R12R5R102R6tgoR0y55:assets%2Fimages%2Fmenucharacters%2FMenu_Spooky_Kids.xmlR2i2543R3R4R5R103R6tgoR0y48:assets%2Fimages%2Fmenucharacters%2FMenu_Pico.xmlR2i2142R3R4R5R104R6tgoR0y55:assets%2Fimages%2Fmenucharacters%2FMenu_Spooky_Kids.pngR2i81655R3R12R5R105R6tgoR0y50:assets%2Fimages%2Fmenucharacters%2FMenu_Senpai.pngR2i66773R3R12R5R106R6tgoR0y47:assets%2Fimages%2Fmenucharacters%2FMenu_Dad.xmlR2i2115R3R4R5R107R6tgoR0y46:assets%2Fimages%2Fmenucharacters%2FMenu_GF.xmlR2i3802R3R4R5R108R6tgoR0y51:assets%2Fimages%2Fmenucharacters%2FMenu_Parents.pngR2i351693R3R12R5R109R6tgoR0y46:assets%2Fimages%2Fmenucharacters%2FMenu_BF.xmlR2i5582R3R4R5R110R6tgoR0y44:assets%2Fimages%2Fcharacters%2FBOYFRIEND.pngR2i5042658R3R12R5R111R6tgoR0y44:assets%2Fimages%2Fcharacters%2FBOYFRIEND.xmlR2i67577R3R4R5R112R6tgoR2i91950R3y5:MUSICR5y33:assets%2Fsounds%2FconfirmMenu.mp3y9:pathGroupaR114hR6tgoR2i17762R3R113R5y32:assets%2Fsounds%2FscrollMenu.mp3R115aR116hR6tgoR2i17762R3R113R5y32:assets%2Fsounds%2FcancelMenu.mp3R115aR117hR6tgoR2i2309657R3R113R5y31:assets%2Fmusic%2FfreakyMenu.mp3R115aR118hR6tgoR0y33:assets%2Fcharacters%2Fspirit.jsonR2i986R3R4R5R119R6tgoR0y35:assets%2Fcharacters%2Fgf-pixel.jsonR2i937R3R4R5R120R6tgoR0y33:assets%2Fcharacters%2Fspooky.jsonR2i1384R3R4R5R121R6tgoR0y39:assets%2Fcharacters%2Fbf-christmas.jsonR2i1747R3R4R5R122R6tgoR0y33:assets%2Fcharacters%2Fsenpai.jsonR2i1003R3R4R5R123R6tgoR0y44:assets%2Fcharacters%2Fbf-pixel-opponent.jsonR2i1567R3R4R5R124R6tgoR0y39:assets%2Fcharacters%2Fsenpai-angry.jsonR2i1033R3R4R5R125R6tgoR0y39:assets%2Fcharacters%2Fgf-christmas.jsonR2i2137R3R4R5R126R6tgoR0y29:assets%2Fcharacters%2Fbf.jsonR2i2461R3R4R5R127R6tgoR0y31:assets%2Fcharacters%2Fpico.jsonR2i1636R3R4R5R128R6tgoR0y38:assets%2Fcharacters%2Fpico-player.jsonR2i1635R3R4R5R129R6tgoR0y40:assets%2Fcharacters%2Fbf-pixel-dead.jsonR2i721R3R4R5R130R6tgoR0y33:assets%2Fcharacters%2Fbf-car.jsonR2i2527R3R4R5R131R6tgoR0y34:assets%2Fcharacters%2Fmom-car.jsonR2i1892R3R4R5R132R6tgoR0y30:assets%2Fcharacters%2Fdad.jsonR2i1762R3R4R5R133R6tgoR0y44:assets%2Fcharacters%2Fmonster-christmas.jsonR2i1905R3R4R5R134R6tgoR0y29:assets%2Fcharacters%2Fgf.jsonR2i2326R3R4R5R135R6tgoR0y30:assets%2Fcharacters%2Fmom.jsonR2i988R3R4R5R136R6tgoR0y44:assets%2Fcharacters%2Fparents-christmas.jsonR2i3427R3R4R5R137R6tgoR0y33:assets%2Fcharacters%2Fgf-car.jsonR2i993R3R4R5R138R6tgoR0y34:assets%2Fcharacters%2Fmonster.jsonR2i1904R3R4R5R139R6tgoR0y35:assets%2Fcharacters%2Fbf-pixel.jsonR2i1563R3R4R5R140R6tgoR0y21:do%20NOT%20readme.txtR2i4326R3R4R5R141R6tgoR2i14656R3y4:FONTy9:classNamey31:__ASSET__assets_fonts_pixel_otfR5y26:assets%2Ffonts%2Fpixel.otfR6tgoR2i75864R3R142R143y29:__ASSET__assets_fonts_vcr_ttfR5y24:assets%2Ffonts%2Fvcr.ttfR6tgoR0y34:assets%2Ffonts%2Ffonts-go-here.txtR2zR3R4R5R148R6tgoR2i2114R3R113R5y26:flixel%2Fsounds%2Fbeep.mp3R115aR149y26:flixel%2Fsounds%2Fbeep.ogghR6tgoR2i39706R3R113R5y28:flixel%2Fsounds%2Fflixel.mp3R115aR151y28:flixel%2Fsounds%2Fflixel.ogghR6tgoR2i33629R3y5:SOUNDR5R152R115aR151R152hgoR2i5794R3R153R5R150R115aR149R150hgoR2i15744R3R142R143y35:__ASSET__flixel_fonts_nokiafc22_ttfR5y30:flixel%2Ffonts%2Fnokiafc22.ttfR6tgoR2i29724R3R142R143y36:__ASSET__flixel_fonts_monsterrat_ttfR5y31:flixel%2Ffonts%2Fmonsterrat.ttfR6tgoR0y33:flixel%2Fimages%2Fui%2Fbutton.pngR2i519R3R12R5R158R6tgoR0y36:flixel%2Fimages%2Flogo%2Fdefault.pngR2i3280R3R12R5R159R6tgoR0y46:flixel%2Fflixel-ui%2Fimg%2Fbutton_arrow_up.pngR2i493R3R12R5R160R6tgoR0y43:flixel%2Fflixel-ui%2Fimg%2Fchrome_light.pngR2i214R3R12R5R161R6tgoR0y43:flixel%2Fflixel-ui%2Fimg%2Ffinger_small.pngR2i294R3R12R5R162R6tgoR0y40:flixel%2Fflixel-ui%2Fimg%2Fplus_mark.pngR2i147R3R12R5R163R6tgoR0y49:flixel%2Fflixel-ui%2Fimg%2Fbutton_arrow_right.pngR2i511R3R12R5R164R6tgoR0y43:flixel%2Fflixel-ui%2Fimg%2Fchrome_inset.pngR2i192R3R12R5R165R6tgoR0y41:flixel%2Fflixel-ui%2Fimg%2Ffinger_big.pngR2i1724R3R12R5R166R6tgoR0y40:flixel%2Fflixel-ui%2Fimg%2Fcheck_box.pngR2i922R3R12R5R167R6tgoR0y41:flixel%2Fflixel-ui%2Fimg%2Fminus_mark.pngR2i136R3R12R5R168R6tgoR0y39:flixel%2Fflixel-ui%2Fimg%2Ftab_back.pngR2i210R3R12R5R169R6tgoR0y41:flixel%2Fflixel-ui%2Fimg%2Fcheck_mark.pngR2i946R3R12R5R170R6tgoR0y38:flixel%2Fflixel-ui%2Fimg%2Fhilight.pngR2i129R3R12R5R171R6tgoR0y37:flixel%2Fflixel-ui%2Fimg%2Fbutton.pngR2i433R3R12R5R172R6tgoR0y44:flixel%2Fflixel-ui%2Fimg%2Ftooltip_arrow.pngR2i18509R3R12R5R173R6tgoR0y44:flixel%2Fflixel-ui%2Fimg%2Fbutton_toggle.pngR2i534R3R12R5R174R6tgoR0y44:flixel%2Fflixel-ui%2Fimg%2Fdropdown_mark.pngR2i156R3R12R5R175R6tgoR0y42:flixel%2Fflixel-ui%2Fimg%2Fchrome_flat.pngR2i212R3R12R5R176R6tgoR0y37:flixel%2Fflixel-ui%2Fimg%2Fswatch.pngR2i185R3R12R5R177R6tgoR0y48:flixel%2Fflixel-ui%2Fimg%2Fbutton_arrow_down.pngR2i446R3R12R5R178R6tgoR0y34:flixel%2Fflixel-ui%2Fimg%2Fbox.pngR2i912R3R12R5R179R6tgoR0y40:flixel%2Fflixel-ui%2Fimg%2Fradio_dot.pngR2i153R3R12R5R180R6tgoR0y48:flixel%2Fflixel-ui%2Fimg%2Fbutton_arrow_left.pngR2i459R3R12R5R181R6tgoR0y34:flixel%2Fflixel-ui%2Fimg%2Ftab.pngR2i201R3R12R5R182R6tgoR0y42:flixel%2Fflixel-ui%2Fimg%2Fbutton_thin.pngR2i247R3R12R5R183R6tgoR0y36:flixel%2Fflixel-ui%2Fimg%2Fradio.pngR2i191R3R12R5R184R6tgoR0y37:flixel%2Fflixel-ui%2Fimg%2Fchrome.pngR2i253R3R12R5R185R6tgoR0y36:flixel%2Fflixel-ui%2Fimg%2Finvis.pngR2i128R3R12R5R186R6tgoR0y39:flixel%2Fflixel-ui%2Fxml%2Fdefaults.xmlR2i1263R3R4R5R187R6tgoR0y44:flixel%2Fflixel-ui%2Fxml%2Fdefault_popup.xmlR2i1848R3R4R5R188R6tgoR0y53:flixel%2Fflixel-ui%2Fxml%2Fdefault_loading_screen.xmlR2i1953R3R4R5R189R6tgoR0y42:assets%2Fdata%2Frage-bait%2Frage-bait.jsonR2i14632R3R4R5R190R6tgoR0y47:assets%2Fdata%2Frage-bait%2Frage-bait-easy.jsonR2i14632R3R4R5R191R6tgoR0y47:assets%2Fdata%2Frage-bait%2Frage-bait-hard.jsonR2i14632R3R4R5R192R6tgoR0y32:assets%2Fdata%2Fcall%2Fcall.jsonR2i16416R3R4R5R193R6tgoR0y37:assets%2Fdata%2Fcall%2Fcall-easy.jsonR2i16416R3R4R5R194R6tgoR0y37:assets%2Fdata%2Fcall%2Fcall-hard.jsonR2i16416R3R4R5R195R6tgoR0y30:assets%2Fdata%2Ffef%2Ffef.jsonR2i20131R3R4R5R196R6tgoR0y35:assets%2Fdata%2Ffef%2Ffef-easy.jsonR2i20131R3R4R5R197R6tgoR0y35:assets%2Fdata%2Ffef%2Ffef-hard.jsonR2i20131R3R4R5R198R6tgoR0y32:assets%2Fdata%2Fobby%2Fobby.jsonR2i45368R3R4R5R199R6tgoR0y37:assets%2Fdata%2Fobby%2Fobby-easy.jsonR2i45368R3R4R5R200R6tgoR0y37:assets%2Fdata%2Fobby%2Fobby-hard.jsonR2i45368R3R4R5R201R6tgoR0y42:assets%2Fdata%2Fnetherite%2Fnetherite.jsonR2i45307R3R4R5R202R6tgoR0y47:assets%2Fdata%2Fnetherite%2Fnetherite-easy.jsonR2i45307R3R4R5R203R6tgoR0y47:assets%2Fdata%2Fnetherite%2Fnetherite-hard.jsonR2i45307R3R4R5R204R6tgoR0y36:assets%2Fdata%2FfreeplaySonglist.txtR2i123R3R4R5R205R6tgoR0y34:assets%2Fdata%2FfreeplayColors.txtR2i58R3R4R5R206R6tgoR0y32:assets%2Fcharacters%2Fioduo.jsonR2i1957R3R4R5R207R6tgoR0y40:assets%2Fimages%2Ficons%2Ficon-ioduo.pngR2i54386R3R12R5R208R6tgoR0y34:assets%2Fcharacters%2Fnicoduo.jsonR2i1959R3R4R5R209R6tgoR0y42:assets%2Fimages%2Ficons%2Ficon-nicoduo.pngR2i57693R3R12R5R210R6tgoR0y33:assets%2Fcharacters%2Fioblox.jsonR2i1958R3R4R5R211R6tgoR0y41:assets%2Fimages%2Ficons%2Ficon-ioblox.pngR2i70813R3R12R5R212R6tgoR0y35:assets%2Fcharacters%2Fnicoblox.jsonR2i1961R3R4R5R213R6tgoR0y43:assets%2Fimages%2Ficons%2Ficon-nicoblox.pngR2i54307R3R12R5R214R6tgoR0y31:assets%2Fcharacters%2Fio18.jsonR2i1970R3R4R5R215R6tgoR0y39:assets%2Fimages%2Ficons%2Ficon-io18.pngR2i977R3R12R5R216R6tgoR0y34:assets%2Fcharacters%2Ftoadfef.jsonR2i1974R3R4R5R217R6tgoR0y42:assets%2Fimages%2Ficons%2Ficon-toadfef.pngR2i995R3R12R5R218R6tgoR0y33:assets%2Fdata%2FcharacterList.txtR2i261R3R4R5R219R6tgoR0y39:assets%2Fimages%2Fstorymenu%2Fweek0.pngR2i8248R3R12R5R220R6tgoR0y45:assets%2Fimages%2Fmenucharacters%2Fnvi-io.pngR2i111033R3R12R5R221R6tgoR0y45:assets%2Fimages%2Fmenucharacters%2Fnvi-ni.pngR2i120612R3R12R5R222R6tgh\",\"rootPath\":null,\"version\":2,\"libraryArgs\":[],\"libraryType\":null}";
 	var manifest = lime_utils_AssetManifest.parse(data,ManifestResources.rootPath);
 	var library = lime_utils_AssetLibrary.fromManifest(manifest);
 	lime_utils_Assets.registerLibrary("default",library);
@@ -30901,7 +30946,7 @@ var Note = function(strumTime,noteData,prevNote,sustainNote,inEditor) {
 	this.noteData = noteData;
 	var daStage = PlayState.curStage;
 	switch(daStage) {
-	case "school":case "schoolEvil":
+	case "school":case "schoolEvil":case "nvipixel":
 		if(this.isSustainNote) {
 			this.loadGraphic(Paths.getPath("images/" + "weeb/pixelUI/NOTE_assetsENDS" + ".png","IMAGE",null));
 			this.set_width(this.get_width() / 4);
@@ -30972,7 +31017,7 @@ var Note = function(strumTime,noteData,prevNote,sustainNote,inEditor) {
 		}
 		this.updateHitbox();
 		this.set_x(this.x - this.get_width() / 2);
-		if(StringTools.startsWith(PlayState.curStage,"school")) {
+		if((StringTools.startsWith(PlayState.curStage,"school")||PlayState.curStage=="nvipixel")) {
 			this.set_x(this.x + 30);
 		}
 		if(prevNote.isSustainNote) {
@@ -33137,7 +33182,7 @@ PlayState.prototype = $extend(MusicBeatState.prototype,{
 			var evilSnow = new BGSprite("christmas/evilSnow",-200,700);
 			this.add(evilSnow);
 			break;
-		case "rage-bait":case "call":case "fef":
+		case "rage-bait":case "call":case "fef":case "obby":case "netherite":
 			PlayState.curStage = "nvi";
 			this.defaultCamZoom = 1;
 			NVI.create(this,PlayState.SONG.song.toLowerCase());
@@ -33682,6 +33727,7 @@ PlayState.prototype = $extend(MusicBeatState.prototype,{
 				introAssets_h["default"] = ["ready","set","go"];
 				introAssets_h["school"] = ["weeb/pixelUI/ready-pixel","weeb/pixelUI/set-pixel","weeb/pixelUI/date-pixel"];
 				introAssets_h["schoolEvil"] = ["weeb/pixelUI/ready-pixel","weeb/pixelUI/set-pixel","weeb/pixelUI/date-pixel"];
+				introAssets_h["nvipixel"] = ["weeb/pixelUI/ready-pixel","weeb/pixelUI/set-pixel","weeb/pixelUI/date-pixel"];
 				var introAlts = introAssets_h["default"];
 				var antialias = ClientPrefs.globalAntialiasing;
 				var altSuffix = "";
@@ -33717,7 +33763,7 @@ PlayState.prototype = $extend(MusicBeatState.prototype,{
 					var ready = new flixel_FlxSprite().loadGraphic(Paths.getPath("images/" + introAlts[0] + ".png","IMAGE",null));
 					ready.scrollFactor.set();
 					ready.updateHitbox();
-					if(StringTools.startsWith(PlayState.curStage,"school")) {
+					if((StringTools.startsWith(PlayState.curStage,"school")||PlayState.curStage=="nvipixel")) {
 						ready.setGraphicSize(ready.get_width() * PlayState.daPixelZoom | 0);
 					}
 					ready.screenCenter();
@@ -33731,7 +33777,7 @@ PlayState.prototype = $extend(MusicBeatState.prototype,{
 				case 2:
 					var set = new flixel_FlxSprite().loadGraphic(Paths.getPath("images/" + introAlts[1] + ".png","IMAGE",null));
 					set.scrollFactor.set();
-					if(StringTools.startsWith(PlayState.curStage,"school")) {
+					if((StringTools.startsWith(PlayState.curStage,"school")||PlayState.curStage=="nvipixel")) {
 						set.setGraphicSize(set.get_width() * PlayState.daPixelZoom | 0);
 					}
 					set.screenCenter();
@@ -33745,7 +33791,7 @@ PlayState.prototype = $extend(MusicBeatState.prototype,{
 				case 3:
 					var go = new flixel_FlxSprite().loadGraphic(Paths.getPath("images/" + introAlts[2] + ".png","IMAGE",null));
 					go.scrollFactor.set();
-					if(StringTools.startsWith(PlayState.curStage,"school")) {
+					if((StringTools.startsWith(PlayState.curStage,"school")||PlayState.curStage=="nvipixel")) {
 						go.setGraphicSize(go.get_width() * PlayState.daPixelZoom | 0);
 					}
 					go.updateHitbox();
@@ -33954,7 +34000,7 @@ PlayState.prototype = $extend(MusicBeatState.prototype,{
 			var i = _g++;
 			var babyArrow = new StrumNote(ClientPrefs.middleScroll ? PlayState.STRUM_X_MIDDLESCROLL : PlayState.STRUM_X,this.strumLine.y,i);
 			switch(PlayState.curStage) {
-			case "school":case "schoolEvil":
+			case "school":case "schoolEvil":case "nvipixel":
 				babyArrow.loadGraphic(Paths.getPath("images/" + "weeb/pixelUI/NOTE_assets" + ".png","IMAGE",null));
 				babyArrow.set_width(babyArrow.get_width() / 4);
 				babyArrow.set_height(babyArrow.get_height() / 5);
@@ -35130,7 +35176,7 @@ PlayState.prototype = $extend(MusicBeatState.prototype,{
 		}
 		var pixelShitPart1 = "";
 		var pixelShitPart2 = "";
-		if(StringTools.startsWith(PlayState.curStage,"school")) {
+		if((StringTools.startsWith(PlayState.curStage,"school")||PlayState.curStage=="nvipixel")) {
 			pixelShitPart1 = "weeb/pixelUI/";
 			pixelShitPart2 = "-pixel";
 		}
@@ -35154,7 +35200,7 @@ PlayState.prototype = $extend(MusicBeatState.prototype,{
 		var fh = comboSpr.velocity;
 		fh.set_x(fh.x + flixel_FlxG.random.int(1,10));
 		this.add(rating);
-		if(!StringTools.startsWith(PlayState.curStage,"school")) {
+		if(!(StringTools.startsWith(PlayState.curStage,"school")||PlayState.curStage=="nvipixel")) {
 			rating.setGraphicSize(rating.get_width() * 0.7 | 0);
 			rating.set_antialiasing(ClientPrefs.globalAntialiasing);
 			comboSpr.setGraphicSize(comboSpr.get_width() * 0.7 | 0);
@@ -35178,7 +35224,7 @@ PlayState.prototype = $extend(MusicBeatState.prototype,{
 			numScore[0].screenCenter();
 			numScore[0].set_x(coolText.x + 43 * daLoop - 90);
 			numScore[0].set_y(numScore[0].y + 80);
-			if(!StringTools.startsWith(PlayState.curStage,"school")) {
+			if(!(StringTools.startsWith(PlayState.curStage,"school")||PlayState.curStage=="nvipixel")) {
 				numScore[0].set_antialiasing(ClientPrefs.globalAntialiasing);
 				numScore[0].setGraphicSize(numScore[0].get_width() * 0.5 | 0);
 			} else {
@@ -36817,7 +36863,7 @@ StrumNote.prototype = $extend(flixel_FlxSprite.prototype,{
 			this.colorSwap.set_hue(ClientPrefs.arrowHSV[this.noteData % 4][0] / 360);
 			this.colorSwap.set_saturation(ClientPrefs.arrowHSV[this.noteData % 4][1] / 100);
 			this.colorSwap.set_brightness(ClientPrefs.arrowHSV[this.noteData % 4][2] / 100);
-			if(this.animation._curAnim.name == "confirm" && !StringTools.startsWith(PlayState.curStage,"school")) {
+			if(this.animation._curAnim.name == "confirm" && !(StringTools.startsWith(PlayState.curStage,"school")||PlayState.curStage=="nvipixel")) {
 				var fh = this.offset;
 				fh.set_x(fh.x - 13);
 				var fh = this.offset;
@@ -165490,7 +165536,7 @@ TitleState.volumeDownKeys = [109,189];
 TitleState.volumeUpKeys = [107,187];
 TitleState.initialized = false;
 TitleState.closedState = false;
-WeekData.songsNames = [["Rage-Bait","Call","Fef"]];
+WeekData.songsNames = [["Rage-Bait","Call","Fef","Obby","Netherite"]];
 WeekData.weekNumber = [null];
 WeekData.loadDirectory = ["week1"];
 WeekData.weekResetName = [null];

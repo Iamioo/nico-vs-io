@@ -1,0 +1,122 @@
+{
+  "animations": [
+    {
+      "anim": "idle",
+      "name": "idle",
+      "offsets": [
+        0,
+        0
+      ],
+      "indices": [],
+      "fps": 24,
+      "loop": false
+    },
+    {
+      "anim": "singLEFT",
+      "name": "singLEFT",
+      "offsets": [
+        0,
+        0
+      ],
+      "indices": [],
+      "fps": 24,
+      "loop": false
+    },
+    {
+      "anim": "singLEFTmiss",
+      "name": "singLEFT",
+      "offsets": [
+        0,
+        0
+      ],
+      "indices": [],
+      "fps": 24,
+      "loop": false
+    },
+    {
+      "anim": "singDOWN",
+      "name": "singDOWN",
+      "offsets": [
+        0,
+        0
+      ],
+      "indices": [],
+      "fps": 24,
+      "loop": false
+    },
+    {
+      "anim": "singDOWNmiss",
+      "name": "singDOWN",
+      "offsets": [
+        0,
+        0
+      ],
+      "indices": [],
+      "fps": 24,
+      "loop": false
+    },
+    {
+      "anim": "singUP",
+      "name": "singUP",
+      "offsets": [
+        0,
+        0
+      ],
+      "indices": [],
+      "fps": 24,
+      "loop": false
+    },
+    {
+      "anim": "singUPmiss",
+      "name": "singUP",
+      "offsets": [
+        0,
+        0
+      ],
+      "indices": [],
+      "fps": 24,
+      "loop": false
+    },
+    {
+      "anim": "singRIGHT",
+      "name": "singRIGHT",
+      "offsets": [
+        0,
+        0
+      ],
+      "indices": [],
+      "fps": 24,
+      "loop": false
+    },
+    {
+      "anim": "singRIGHTmiss",
+      "name": "singRIGHT",
+      "offsets": [
+        0,
+        0
+      ],
+      "indices": [],
+      "fps": 24,
+      "loop": false
+    }
+  ],
+  "no_antialiasing": true,
+  "image": "characters/io18",
+  "position": [
+    392.5,
+    319.5
+  ],
+  "healthicon": "io18",
+  "flip_x": false,
+  "healthbar_colors": [
+    90,
+    200,
+    230
+  ],
+  "camera_position": [
+    0,
+    0
+  ],
+  "sing_duration": 4,
+  "scale": 4
+}
